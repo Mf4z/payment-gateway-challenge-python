@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
 from unittest.mock import AsyncMock, patch
-from payment_gateway_api.app import app
+from payment_gateway_api.app import app, get_bank_client
+from payment_gateway_api.bank_client import BankUnavailableError
+
 
 client = TestClient(app)
 
@@ -17,24 +19,51 @@ def valid_payload(**overrides):
     return {**base, **overrides}
 
 
+def mock_bank(authorized: bool, authorization_code: str | None = None):
+    """Returns a fake BankClient whose process_payment returns instantly."""
+    response: dict[str, bool | str] = {"authorized": authorized}
+    if authorization_code:
+        response["authorization_code"] = authorization_code
+    mock = AsyncMock()
+    mock.process_payment = AsyncMock(return_value=response)
+    return mock
+
+
+def mock_bank_unavailable():
+    """Returns a fake BankClient that raises BankUnavailableError."""
+    from payment_gateway_api.bank_client import BankUnavailableError
+
+    mock = AsyncMock()
+    mock.process_payment = AsyncMock(side_effect=BankUnavailableError())
+    return mock
+
+
 def test_authorization_payment():
+    app.dependency_overrides[get_bank_client] = lambda: mock_bank(
+        authorized=True, authorization_code="abc-123"
+    )
     response = client.post("/payments", json=valid_payload())
+    app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json()["status"] == "Authorized"
 
 
 def test_declined_payment():
+    app.dependency_overrides[get_bank_client] = lambda: mock_bank(authorized=False)
     response = client.post(
         "/payments", json=valid_payload(card_number="4111111111111112")
     )
+    app.dependency_overrides.clear()
     assert response.status_code == 200
     assert response.json()["status"] == "Declined"
 
 
 def test_bank_unavailable_returns_502():
+    app.dependency_overrides[get_bank_client] = lambda: mock_bank_unavailable()
     response = client.post(
         "/payments", json=valid_payload(card_number="4111111111111110")
     )
+    app.dependency_overrides.clear()
     assert response.status_code == 502
 
 
