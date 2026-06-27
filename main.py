@@ -1,10 +1,16 @@
 import uvicorn
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
 
 
 def main():
     uvicorn.run(
         app="payment_gateway_api.app:app",
-        host='0.0.0.0',
+        host="0.0.0.0",
         port=8000,
         reload=True,
         workers=1,
