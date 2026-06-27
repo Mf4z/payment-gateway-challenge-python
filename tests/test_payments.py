@@ -1,5 +1,5 @@
 from fastapi.testclient import TestClient
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 from payment_gateway_api.app import app, get_bank_client
 from payment_gateway_api.bank_client import BankUnavailableError
 
@@ -31,8 +31,6 @@ def mock_bank(authorized: bool, authorization_code: str | None = None):
 
 def mock_bank_unavailable():
     """Returns a fake BankClient that raises BankUnavailableError."""
-    from payment_gateway_api.bank_client import BankUnavailableError
-
     mock = AsyncMock()
     mock.process_payment = AsyncMock(side_effect=BankUnavailableError())
     return mock
@@ -71,4 +69,37 @@ def test_missing_card_number_rejected():
     payload = valid_payload()
     del payload["card_number"]
     response = client.post("/payments", json=payload)
+    assert response.status_code == 422
+
+
+def test_get_existing_payment():
+    app.dependency_overrides[get_bank_client] = lambda: mock_bank(
+        authorized=True, authorization_code="abc-123"
+    )
+    post_response = client.post("/payments", json=valid_payload())
+    app.dependency_overrides.clear()
+
+    payment_id = post_response.json()["id"]
+    get_response = client.get(f"/payments/{payment_id}")
+
+    assert get_response.status_code == 200
+    assert get_response.json()["id"] == payment_id
+    assert get_response.json()["status"] == "Authorized"
+    assert get_response.json()["last_four_card_digits"] == "1111"
+
+
+def test_get_nonexistent_payment_returns_404():
+    response = client.get("/payments/nonexistent-id")
+    assert response.status_code == 404
+
+
+def test_invalid_cvv_rejected():
+    response = client.post("/payments", json=valid_payload(cvv="12"))
+    assert response.status_code == 422
+
+
+def test_expired_card_rejected():
+    response = client.post(
+        "/payments", json=valid_payload(expiry_month=1, expiry_year=2020)
+    )
     assert response.status_code == 422
