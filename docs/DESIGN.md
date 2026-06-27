@@ -12,7 +12,7 @@ clean response to the merchant.
 
 ## Three-Status Model
 
-![Activity diagram](images/payment_gateway_activity_diagram.png)
+![Activity diagram](images/activity_diagram.png)
 
 | Status | Who decides | HTTP response |
 |---|---|---|
