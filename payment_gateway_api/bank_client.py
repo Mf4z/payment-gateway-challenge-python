@@ -20,9 +20,12 @@ class BankClient:
             "amount": amount,
             "cvv": cvv,
         }
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.post(BANK_SIMULATOR_URL, json=payload)
 
-        async with httpx.AsyncClient() as client:
-            response = await client.post(BANK_SIMULATOR_URL, json=payload)
+        except httpx.ConnectError:
+            raise BankUnavailableError()
 
         if response.status_code == 503:
             raise BankUnavailableError()
